@@ -1,0 +1,21 @@
+# The official vectors on every PR and push, and the Pack component's build.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Vectors (FIPS 180-4, RFC 2202, 4231, 8032, 6979, 7914)
+        run: cargo test --locked
+      - name: The component (wasm32)
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --locked --release --target wasm32-unknown-unknown
+          ls -l target/wasm32-unknown-unknown/release/granite_crypto.wasm
+          sha256sum target/wasm32-unknown-unknown/release/granite_crypto.wasm
