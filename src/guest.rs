@@ -1,5 +1,6 @@
 //! The Pack component: [`crate::algo`] exported as `granite:crypto/core.*`, bytes in and
 //! out, for a Granite module to import.
+use alloc::string::String;
 use alloc::vec::Vec;
 use packr_guest::{export, pack_types};
 
@@ -16,6 +17,8 @@ pack_types! {
         granite:crypto/core.ed25519-verify: func(public: list<u8>, signature: list<u8>, message: list<u8>) -> bool,
         granite:crypto/core.p256-verify: func(public: list<u8>, signature: list<u8>, message: list<u8>) -> bool,
         granite:crypto/core.scrypt: func(password: list<u8>, salt: list<u8>, log-n: u8, r: u32, p: u32, len: u32) -> option<list<u8>>,
+        granite:crypto/core.scrypt-line: func(password: list<u8>, salt: list<u8>) -> option<string>,
+        granite:crypto/core.scrypt-check-line: func(password: list<u8>, line: string) -> bool,
     }
 }
 
@@ -59,4 +62,14 @@ fn scrypt(
     len: u32,
 ) -> Option<Vec<u8>> {
     algo::scrypt(&password, &salt, log_n, r, p, len as usize)
+}
+
+#[export(name = "granite:crypto/core.scrypt-line")]
+fn scrypt_line(password: Vec<u8>, salt: Vec<u8>) -> Option<String> {
+    algo::scrypt_line(&password, &salt)
+}
+
+#[export(name = "granite:crypto/core.scrypt-check-line")]
+fn scrypt_check_line(password: Vec<u8>, line: String) -> bool {
+    algo::scrypt_check_line(&password, &line)
 }

@@ -20,6 +20,8 @@ sealing and opening live in Theater's key handler, because Theater records every
 | `ed25519-verify(public, signature, message)` | RFC 8032, strict | RFC 8032 7.1 tests 1-3, plus changed signature and message |
 | `p256-verify(public, signature, message)` | ECDSA P-256 SHA-256, r‖s | RFC 6979 A.2.5 "sample" |
 | `scrypt(password, salt, log-n, r, p, len)` | RFC 7914 | RFC 7914 vectors 1 and 2 |
+| `scrypt-line(password, salt)` | a stored line, `scrypt$N$r$p$salt-hex$hash-hex` (auth-helper's format and parameters: 2^15, 8, 1, 32 bytes); none for a salt under 16 bytes | round trip |
+| `scrypt-check-line(password, line)` | false for a wrong password, or a malformed, costly or short-salted line; constant-time compare | lines, short salts, 16 malformed lines |
 
 Bytes in and out (`list<u8>`). Malformed keys or signatures are a failed verification,
 never a trap. scrypt refuses log-n over 17, p over 16, len over 64, and 128·r·N·p over
