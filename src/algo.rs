@@ -57,8 +57,17 @@ pub fn p256_verify(public: &[u8], signature: &[u8], message: &[u8]) -> bool {
     key.verify(message, &sig).is_ok()
 }
 
-/// scrypt (RFC 7914): `log_n` is log2(N). None for parameters scrypt refuses or a zero
-/// length. The cost is the caller's to bound.
+/// The largest scrypt this library computes (the rule of experiment 0059). Parameters come
+/// from stored hash lines, so a bad line, or any caller, must not be able to ask for
+/// gigabytes and take the actor's memory.
+pub const SCRYPT_MAX_LOG_N: u8 = 17;
+pub const SCRYPT_MAX_P: u32 = 16;
+pub const SCRYPT_MAX_LEN: usize = 64;
+pub const SCRYPT_MAX_MEMORY: u64 = 256 * 1024 * 1024;
+
+/// scrypt (RFC 7914): `log_n` is log2(N). None for a zero length, for parameters over the
+/// bounds above (log_n > 17, p > 16, len > 64, or 128·r·N·p over 256 MiB), or for ones
+/// scrypt itself refuses.
 pub fn scrypt(
     password: &[u8],
     salt: &[u8],
@@ -67,7 +76,13 @@ pub fn scrypt(
     p: u32,
     len: usize,
 ) -> Option<Vec<u8>> {
-    if len == 0 {
+    if len == 0 || len > SCRYPT_MAX_LEN || log_n > SCRYPT_MAX_LOG_N || p > SCRYPT_MAX_P {
+        return None;
+    }
+    // log_n <= 17 and p <= 16 here, so only r can make this large: 2^7 * 2^32 * 2^17 * 2^4
+    // fits in a u64.
+    let memory = 128 * u64::from(r) * (1u64 << log_n) * u64::from(p);
+    if memory > SCRYPT_MAX_MEMORY {
         return None;
     }
     let params = scrypt::Params::new(log_n, r, p, len).ok()?;

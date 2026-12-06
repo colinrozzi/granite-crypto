@@ -138,3 +138,29 @@ fn scrypt_rfc_7914() {
     );
     assert!(scrypt(b"x", b"y", 4, 1, 1, 0).is_none(), "a zero length");
 }
+
+#[test]
+fn scrypt_refuses_what_could_take_the_actors_memory() {
+    // each bound refused before any memory is taken (these would take GiBs, or hours)
+    assert!(scrypt(b"x", b"y", 18, 1, 1, 32).is_none(), "log_n over 17");
+    assert!(scrypt(b"x", b"y", 4, 1, 17, 32).is_none(), "p over 16");
+    assert!(scrypt(b"x", b"y", 4, 1, 1, 65).is_none(), "len over 64");
+    // 128 * 16 * 2^17 * 2 = 512 MiB
+    assert!(
+        scrypt(b"x", b"y", 17, 16, 2, 32).is_none(),
+        "memory over 256 MiB"
+    );
+    assert!(
+        scrypt(b"x", b"y", 17, u32::MAX, 16, 32).is_none(),
+        "no overflow"
+    );
+    assert!(
+        scrypt(b"x", b"y", 255, 1, 1, 32).is_none(),
+        "an absurd log_n"
+    );
+    // the p and len bounds themselves are allowed (a cheap case)
+    assert!(
+        scrypt(b"x", b"y", 4, 1, 16, 64).is_some(),
+        "p 16 and len 64"
+    );
+}

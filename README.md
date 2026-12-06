@@ -22,7 +22,17 @@ sealing and opening live in Theater's key handler, because Theater records every
 | `scrypt(password, salt, log-n, r, p, len)` | RFC 7914 | RFC 7914 vectors 1 and 2 |
 
 Bytes in and out (`list<u8>`). Malformed keys or signatures are a failed verification,
-never a trap.
+never a trap. scrypt refuses log-n over 17, p over 16, len over 64, and 128·r·N·p over
+256 MiB, so a bad stored hash line can't take the actor's memory.
+
+## The rule: link it in, never call it through the host
+
+hmac takes TOTP secrets and scrypt takes passwords. Theater records every host call, its
+arguments and its result, on the actor's chain. So this component is only ever **composed
+into** the module that uses it (Pack's `compose`), where its functions are internal calls
+that nothing records. It is never run as a separate actor or a handler behind a host call.
+The build that composes it checks this: the composite has no import named
+`granite:crypto/*`.
 
 ## Build and test
 
