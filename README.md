@@ -36,8 +36,13 @@ The build that composes it checks this: the composite has no import named
 
 ## Build and test
 
-    cargo test                                                  # the vectors, on the host
-    cargo build --release --target wasm32-unknown-unknown       # the component
+    nix build .#checks.x86_64-linux.default   # the vectors, on the host (or: cargo test)
+    nix build                                  # the component: result/granite_crypto.wasm
+
+The nix build is byte-reproducible (`nix build --rebuild` checks it). A release is a tag
+`vX.Y.Z` pushed by colinrozzi: release.yml tests and builds it with a read-only token and
+publishes `granite_crypto.wasm` and its sha256. Releases are immutable. Anyone can check one:
+`nix build github:colinrozzi/granite-crypto/vX.Y.Z` gives the same bytes.
 
 `src/algo.rs` is the plain functions; `src/guest.rs` (wasm32 only) exports them with
 packr-guest.
