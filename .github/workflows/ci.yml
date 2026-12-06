@@ -19,4 +19,4 @@ jobs:
       - name: The component (wasm32, as a release builds it)
         run: |
           nix build .#component
-          cat result/granite_crypto.wasm.sha256
+          (cd result && sha256sum -c granite_crypto.wasm.sha256)
