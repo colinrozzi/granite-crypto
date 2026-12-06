@@ -26,7 +26,7 @@ jobs:
           nix build .#checks.x86_64-linux.default -L
           nix build .#component
           mkdir dist && cp result/granite_crypto.wasm result/granite_crypto.wasm.sha256 dist/
-          cat dist/granite_crypto.wasm.sha256
+          (cd dist && sha256sum -c granite_crypto.wasm.sha256)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release

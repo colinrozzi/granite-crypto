@@ -18,9 +18,7 @@
         src = craneLib.cleanCargoSource ./.;
         filter = path: type: baseNameOf path != ".github";
       };
-      # the component: what a release publishes, and what wisp pins by sha256. Anyone can
-      # rebuild the same bytes: nix build github:colinrozzi/granite-crypto/vX.Y.Z
-      component = craneLib.buildPackage {
+      componentWasm = craneLib.buildPackage {
         inherit src;
         strictDeps = true;
         doCheck = false;
@@ -28,9 +26,17 @@
         installPhaseCommand = ''
           mkdir -p $out
           cp target/wasm32-unknown-unknown/release/granite_crypto.wasm $out/
-          (cd $out && sha256sum granite_crypto.wasm > granite_crypto.wasm.sha256)
         '';
       };
+      # the component: what a release publishes, and what wisp pins by sha256. Anyone can
+      # rebuild the same bytes: nix build github:colinrozzi/granite-crypto/vX.Y.Z. The sum is
+      # taken here, from the finished file: inside the build it ran before nix's fixup phase
+      # changed the wasm, so v0.1.0's granite_crypto.wasm.sha256 names other bytes.
+      component = pkgs.runCommand "granite-crypto-component" { } ''
+        mkdir -p $out
+        cp ${componentWasm}/granite_crypto.wasm $out/
+        (cd $out && sha256sum granite_crypto.wasm > granite_crypto.wasm.sha256)
+      '';
     in
     {
       packages.${system} = {
