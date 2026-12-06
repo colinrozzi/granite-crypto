@@ -98,21 +98,29 @@ const LINE_LOG_N: u8 = 15;
 const LINE_R: u32 = 8;
 const LINE_P: u32 = 1;
 
+/// The shortest salt a stored line may have: auth-helper's 16 bytes. A shorter one would
+/// make a weak line.
+pub const LINE_MIN_SALT: usize = 16;
+
 /// A stored password line as auth-helper writes it, `scrypt$N$r$p$salt-hex$hash-hex`, with
-/// auth-helper's parameters. The salt is the caller's (16 random bytes, from the host).
-pub fn scrypt_line(password: &[u8], salt: &[u8]) -> String {
-    let hash = scrypt(password, salt, LINE_LOG_N, LINE_R, LINE_P, 32).expect("in bounds");
-    alloc::format!(
+/// auth-helper's parameters. The salt is the caller's (16 random bytes, from the host); None
+/// for one shorter than [`LINE_MIN_SALT`].
+pub fn scrypt_line(password: &[u8], salt: &[u8]) -> Option<String> {
+    if salt.len() < LINE_MIN_SALT {
+        return None;
+    }
+    let hash = scrypt(password, salt, LINE_LOG_N, LINE_R, LINE_P, 32)?;
+    Some(alloc::format!(
         "scrypt${}${LINE_R}${LINE_P}${}${}",
         1u32 << LINE_LOG_N,
         hex(salt),
         hex(&hash)
-    )
+    ))
 }
 
 /// Whether `password` matches a stored line. False for a wrong password and for a line that
-/// is malformed or over [`scrypt`]'s bounds: N a power of two from 2, r and p from 1, a hash
-/// of 16 to 64 bytes. Every byte of the hash is compared (constant time).
+/// is malformed or over [`scrypt`]'s bounds: N a power of two from 2, r and p from 1, a salt
+/// of at least [`LINE_MIN_SALT`] bytes, a hash of 16 to 64 bytes. Every byte of the hash is compared (constant time).
 pub fn scrypt_check_line(password: &[u8], line: &str) -> bool {
     let parts: Vec<&str> = line.trim().split('$').collect();
     let ["scrypt", n, r, p, salt, want] = parts.as_slice() else {
@@ -127,7 +135,13 @@ pub fn scrypt_check_line(password: &[u8], line: &str) -> bool {
     ) else {
         return false;
     };
-    if !n.is_power_of_two() || n < 2 || r == 0 || p == 0 || !(16..=64).contains(&want.len()) {
+    if !n.is_power_of_two()
+        || n < 2
+        || r == 0
+        || p == 0
+        || salt.len() < LINE_MIN_SALT
+        || !(16..=64).contains(&want.len())
+    {
         return false;
     }
     let Ok(log_n) = u8::try_from(n.trailing_zeros()) else {

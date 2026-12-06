@@ -167,24 +167,25 @@ fn scrypt_refuses_what_could_take_the_actors_memory() {
 
 #[test]
 fn scrypt_lines_as_auth_helper_writes_them() {
-    // RFC 7914 vector 2 as a line (auth-helper's format; legacy-host's test of 0058)
-    let rfc2 = "scrypt$1024$8$16$4e61436c$fdbabe1c9d3472007856e7190d01e9fe7c6ad7cbc8237830e77376634b373162";
-    assert!(scrypt_check_line(b"password", rfc2));
-    assert!(!scrypt_check_line(b"passwore", rfc2));
-    // RFC 7914 vector 3: N = 16384, a 64-byte hash, upper-case hex read too
-    let rfc3 = "scrypt$16384$8$1$536f6469756d43686c6f72696465$7023bdcb3afd7348461c06cd81fd38ebfda8fbba904f8e3ea9b543f6545da1f2d5432955613f0fcf62d49705242a9af9e61e85dc0d651e40dfcf017b45575887";
-    assert!(scrypt_check_line(b"pleaseletmein", rfc3));
+    // RFC 7914 vector 3 with a 16-byte salt instead of its 14-byte one, so a line can hold it;
+    // the hash is the library's own scrypt, which the RFC vectors above pin
+    let salt = b"SodiumChloride!!";
+    let hash = scrypt(b"pleaseletmein", salt, 14, 8, 1, 64).unwrap();
+    let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+    let line = format!("scrypt$16384$8$1${}${}", hex(salt), hex(&hash));
+    assert!(scrypt_check_line(b"pleaseletmein", &line));
+    assert!(!scrypt_check_line(b"pleaseletmeim", &line));
     assert!(scrypt_check_line(
         b"pleaseletmein",
-        &rfc3.to_uppercase().replace("SCRYPT", "scrypt")
+        &line.to_uppercase().replace("SCRYPT", "scrypt")
     ));
     assert!(
-        scrypt_check_line(b"pleaseletmein", &format!("  {rfc3}\n")),
+        scrypt_check_line(b"pleaseletmein", &format!("  {line}\n")),
         "trimmed"
     );
 
     // a new line checks, with auth-helper's parameters
-    let line = scrypt_line(b"hunter2", &[7; 16]);
+    let line = scrypt_line(b"hunter2", &[7; 16]).unwrap();
     assert!(
         line.starts_with("scrypt$32768$8$1$07070707070707070707070707070707$"),
         "{line}"
@@ -195,25 +196,37 @@ fn scrypt_lines_as_auth_helper_writes_them() {
 }
 
 #[test]
+fn salts_under_16_bytes_make_no_line_and_check_false() {
+    assert!(scrypt_line(b"hunter2", &[7; 15]).is_none());
+    assert!(scrypt_line(b"hunter2", b"").is_none());
+    // RFC 7914 vector 2 as a line: right password, but a 4-byte salt
+    let rfc2 = "scrypt$1024$8$16$4e61436c$fdbabe1c9d3472007856e7190d01e9fe7c6ad7cbc8237830e77376634b373162";
+    assert!(!scrypt_check_line(b"password", rfc2));
+    let empty = "scrypt$1024$8$1$$fdbabe1c9d3472007856e7190d01e9fe7c6ad7cbc8237830e77376634b373162";
+    assert!(!scrypt_check_line(b"password", empty));
+}
+
+#[test]
 fn malformed_or_costly_scrypt_lines_are_false() {
     let h = "fdbabe1c9d3472007856e7190d01e9fe7c6ad7cbc8237830e77376634b373162";
+    let s = "4e61436c4e61436c4e61436c4e61436c";
     for line in [
         String::new(),
-        "scrypt$1024$8$16$4e61436c".into(),
-        format!("scrypt$1024$8$16$4e61436c${h}$x"),
-        format!("bcrypt$1024$8$16$4e61436c${h}"),
-        format!("scrypt$1000$8$16$4e61436c${h}"), // N not a power of two
-        format!("scrypt$1$8$16$4e61436c${h}"),    // N below 2
-        format!("scrypt$1024$0$16$4e61436c${h}"), // r zero
-        format!("scrypt$1024$8$0$4e61436c${h}"),  // p zero
-        format!("scrypt$1024$8$17$4e61436c${h}"), // p over 16
-        format!("scrypt$262144$8$1$4e61436c${h}"), // N over 2^17
-        format!("scrypt$131072$16$2$4e61436c${h}"), // 512 MiB
-        format!("scrypt$1024$8$16$4e61436${h}"),  // odd salt
-        format!("scrypt$1024$8$16$4e61436g${h}"), // non-hex salt
-        "scrypt$1024$8$16$4e61436c$fdbabe1c9d3472007856e7190d01e9".into(), // 15-byte hash
-        format!("scrypt$1024$8$16$4e61436c${h}{h}{h}"), // 96-byte hash
-        format!("scrypt$-1024$8$16$4e61436c${h}"),
+        format!("scrypt$1024$8$16${s}"),
+        format!("scrypt$1024$8$16${s}${h}$x"),
+        format!("bcrypt$1024$8$16${s}${h}"),
+        format!("scrypt$1000$8$16${s}${h}"), // N not a power of two
+        format!("scrypt$1$8$16${s}${h}"),    // N below 2
+        format!("scrypt$1024$0$16${s}${h}"), // r zero
+        format!("scrypt$1024$8$0${s}${h}"),  // p zero
+        format!("scrypt$1024$8$17${s}${h}"), // p over 16
+        format!("scrypt$262144$8$1${s}${h}"), // N over 2^17
+        format!("scrypt$131072$16$2${s}${h}"), // 512 MiB
+        format!("scrypt$1024$8$16${s}4${h}"), // odd salt
+        format!("scrypt$1024$8$16${s}g4${h}"), // non-hex salt
+        format!("scrypt$1024$8$16${s}$fdbabe1c9d3472007856e7190d01e9"), // 15-byte hash
+        format!("scrypt$1024$8$16${s}${h}{h}{h}"), // 96-byte hash
+        format!("scrypt$-1024$8$16${s}${h}"),
     ] {
         assert!(!scrypt_check_line(b"password", &line), "{line}");
     }
