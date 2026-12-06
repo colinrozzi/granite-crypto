@@ -1,0 +1,140 @@
+//! Every function against its official test vectors.
+use granite_crypto::algo::*;
+
+fn hex(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn sha256_fips_180_4() {
+    assert_eq!(
+        sha256(b"abc"),
+        hex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    );
+    assert_eq!(
+        sha256(b""),
+        hex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    );
+    assert_eq!(
+        sha256(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        hex("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+    );
+}
+
+#[test]
+fn sha512_fips_180_4() {
+    assert_eq!(
+        sha512(b"abc"),
+        hex("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")
+    );
+}
+
+#[test]
+fn hmac_sha1_rfc_2202() {
+    assert_eq!(
+        hmac_sha1(&[0x0b; 20], b"Hi There"),
+        hex("b617318655057264e28bc0b6fb378c8ef146be00")
+    );
+    assert_eq!(
+        hmac_sha1(b"Jefe", b"what do ya want for nothing?"),
+        hex("effcdf6ae5eb2fa2d27416d5f184df9c259a7c79")
+    );
+}
+
+#[test]
+fn hmac_sha256_rfc_4231() {
+    assert_eq!(
+        hmac_sha256(&[0x0b; 20], b"Hi There"),
+        hex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+    );
+    assert_eq!(
+        hmac_sha256(b"Jefe", b"what do ya want for nothing?"),
+        hex("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+    );
+    // test case 6: a key larger than the block size
+    assert_eq!(
+        hmac_sha256(
+            &[0xaa; 131],
+            b"Test Using Larger Than Block-Size Key - Hash Key First"
+        ),
+        hex("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
+    );
+}
+
+#[test]
+fn ed25519_verify_rfc_8032() {
+    let cases = [
+        (
+            "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+            "",
+            "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
+        ),
+        (
+            "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+            "72",
+            "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00",
+        ),
+        (
+            "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+            "af82",
+            "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a",
+        ),
+    ];
+    for (public, message, signature) in cases {
+        let (public, message, signature) = (hex(public), hex(message), hex(signature));
+        assert!(ed25519_verify(&public, &signature, &message), "{public:?}");
+        let mut bad = signature.clone();
+        bad[63] ^= 1;
+        assert!(
+            !ed25519_verify(&public, &bad, &message),
+            "a changed signature"
+        );
+        let mut other = message.clone();
+        other.push(0);
+        assert!(
+            !ed25519_verify(&public, &signature, &other),
+            "a changed message"
+        );
+    }
+    // malformed lengths are a failed verification, not a panic
+    assert!(!ed25519_verify(&[0; 31], &[0; 64], b""));
+    assert!(!ed25519_verify(&[0; 32], &[0; 63], b""));
+}
+
+#[test]
+fn p256_verify_rfc_6979_a_2_5() {
+    // P-256, SHA-256, message "sample"
+    let mut public = vec![0x04];
+    public.extend(hex(
+        "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+    ));
+    public.extend(hex(
+        "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+    ));
+    let mut signature = hex("efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716");
+    signature.extend(hex(
+        "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+    ));
+    assert!(p256_verify(&public, &signature, b"sample"));
+    assert!(!p256_verify(&public, &signature, b"samplf"));
+    assert!(
+        !p256_verify(&public[..64], &signature, b"sample"),
+        "a malformed key"
+    );
+}
+
+#[test]
+fn scrypt_rfc_7914() {
+    assert_eq!(
+        scrypt(b"", b"", 4, 1, 1, 64).unwrap(),
+        hex("77d6576238657b203b19ca42c18a0497f16b4844e3074ae8dfdffa3fede21442fcd0069ded0948f8326a753a0fc81f17e8d3e0fb2e0d3628cf35e20c38d18906")
+    );
+    assert_eq!(
+        scrypt(b"password", b"NaCl", 10, 8, 16, 64).unwrap(),
+        hex("fdbabe1c9d3472007856e7190d01e9fe7c6ad7cbc8237830e77376634b3731622eaf30d92e22a3886ff109279d9830dac727afb94a83ee6d8360cbdfa2cc0640")
+    );
+    assert!(scrypt(b"x", b"y", 4, 1, 1, 0).is_none(), "a zero length");
+}

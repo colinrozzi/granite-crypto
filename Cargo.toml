@@ -1,0 +1,33 @@
+[package]
+name = "granite-crypto"
+version = "0.1.0"
+edition = "2021"
+description = "Cryptographic computation for Granite and Wisp: audited RustCrypto/dalek crates as a Pack component"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/colinrozzi/granite-crypto"
+
+[workspace]
+
+[lib]
+# cdylib: the Pack component (wasm32). rlib: the host tests run the same functions.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sha1 = { version = "0.10", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+hmac = { version = "0.12", default-features = false }
+ed25519-dalek = { version = "2", default-features = false }
+p256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
+scrypt = { version = "0.11", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+packr-guest = { version = "0.24", features = ["derive"] }
+packr-abi = { version = "0.24", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+
+# The vectors (scrypt N=1024) are slow unoptimized.
+[profile.test.package."*"]
+opt-level = 3
