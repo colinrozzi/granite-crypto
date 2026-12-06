@@ -177,3 +177,33 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         })
         .collect()
 }
+
+/// base64url without padding, as JWTs and Web Push write it.
+fn base64url(bytes: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// VAPID (RFC 8292): the JWT's signing input, `base64url(header).base64url(claims)`, for an
+/// ES256 token whose claims are `aud`, `exp` (seconds since 1970) and `sub`. The claims are
+/// JSON with the strings escaped (aud comes from a subscription's endpoint), in serde_json's
+/// form, keys in order: what the daemon's vapid-header wrote. The key handler signs it
+/// (p256-sign); [`vapid_header`] puts the parts together.
+pub fn vapid_signing_input(audience: &str, subject: &str, exp: u64) -> String {
+    let claims = serde_json::json!({ "aud": audience, "exp": exp, "sub": subject });
+    alloc::format!(
+        "{}.{}",
+        base64url(br#"{"typ":"JWT","alg":"ES256"}"#),
+        base64url(&serde_json::to_vec(&claims).expect("a JSON value serializes"))
+    )
+}
+
+/// The VAPID Authorization value, `vapid t=<jwt>, k=<public key>`: the signing input, the
+/// 64-byte r || s signature (base64url), and the P-256 public key as the key handler gives it
+/// (base64url, uncompressed).
+pub fn vapid_header(signing_input: &str, signature: &[u8], public: &str) -> String {
+    alloc::format!(
+        "vapid t={signing_input}.{}, k={public}",
+        base64url(signature)
+    )
+}

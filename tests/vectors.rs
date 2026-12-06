@@ -231,3 +231,41 @@ fn malformed_or_costly_scrypt_lines_are_false() {
         assert!(!scrypt_check_line(b"password", &line), "{line}");
     }
 }
+
+#[test]
+fn vapid_signing_input_is_the_jwt_the_daemon_wrote() {
+    // header and claims as base64url of the JSON (computed independently, with Python)
+    assert_eq!(
+        vapid_signing_input("https://push.example.net", "mailto:a@b.c", 44200),
+        "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9.\
+         eyJhdWQiOiJodHRwczovL3B1c2guZXhhbXBsZS5uZXQiLCJleHAiOjQ0MjAwLCJzdWIiOiJtYWlsdG86YUBiLmMifQ"
+    );
+}
+
+#[test]
+fn vapid_claims_escape_the_audience_and_subject() {
+    use base64::Engine;
+    // aud comes from a subscription's endpoint: a quote, a backslash, a newline, a control
+    // byte and non-ASCII must decode back exactly, as their own strings, with nothing injected
+    let aud = "https://x\",\"exp\":1,\"a\":\"\\\n\u{1}é";
+    let sub = "mailto:\"}{";
+    let input = vapid_signing_input(aud, sub, 7);
+    let claims = input.split('.').nth(1).unwrap();
+    let json = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(claims)
+        .unwrap();
+    let parsed: serde_json::Value = serde_json::from_slice(&json).unwrap();
+    assert_eq!(
+        parsed,
+        serde_json::json!({ "aud": aud, "exp": 7, "sub": sub })
+    );
+    assert_eq!(parsed.as_object().unwrap().len(), 3);
+}
+
+#[test]
+fn vapid_header_puts_the_parts_together() {
+    assert_eq!(
+        vapid_header("a.b", &[1, 2, 3, 250, 251, 255], "BPUB"),
+        "vapid t=a.b.AQID-vv_, k=BPUB"
+    );
+}

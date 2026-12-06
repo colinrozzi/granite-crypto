@@ -19,6 +19,8 @@ pack_types! {
         granite:crypto/core.scrypt: func(password: list<u8>, salt: list<u8>, log-n: u8, r: u32, p: u32, len: u32) -> option<list<u8>>,
         granite:crypto/core.scrypt-line: func(password: list<u8>, salt: list<u8>) -> option<string>,
         granite:crypto/core.scrypt-check-line: func(password: list<u8>, line: string) -> bool,
+        granite:crypto/core.vapid-signing-input: func(audience: string, subject: string, exp: u64) -> string,
+        granite:crypto/core.vapid-header: func(signing-input: string, signature: list<u8>, public: string) -> string,
     }
 }
 
@@ -72,4 +74,14 @@ fn scrypt_line(password: Vec<u8>, salt: Vec<u8>) -> Option<String> {
 #[export(name = "granite:crypto/core.scrypt-check-line")]
 fn scrypt_check_line(password: Vec<u8>, line: String) -> bool {
     algo::scrypt_check_line(&password, &line)
+}
+
+#[export(name = "granite:crypto/core.vapid-signing-input")]
+fn vapid_signing_input(audience: String, subject: String, exp: u64) -> String {
+    algo::vapid_signing_input(&audience, &subject, exp)
+}
+
+#[export(name = "granite:crypto/core.vapid-header")]
+fn vapid_header(signing_input: String, signature: Vec<u8>, public: String) -> String {
+    algo::vapid_header(&signing_input, &signature, &public)
 }
