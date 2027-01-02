@@ -1,6 +1,6 @@
 [package]
 name = "granite-crypto"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Cryptographic computation for Granite and Wisp: audited RustCrypto/dalek crates as a Pack component"
 license = "MIT OR Apache-2.0"
